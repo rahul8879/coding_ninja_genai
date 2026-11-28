@@ -3,9 +3,10 @@ from openai import base_url
 import requests
 import logging
 from mcp.server.fastmcp import FastMCP
+from dotenv import load_dotenv
 
-OPENWEATHERMAP_API_KEY = ""
-
+load_dotenv()
+OPENWEATHERMAP_API_KEY = os.getenv("OPENWEATHERMAP_API_KEY", "")
 mcp = FastMCP("WeatherAssistant")
 
 @mcp.tool()
