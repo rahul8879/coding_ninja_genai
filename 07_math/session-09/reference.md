@@ -23,3 +23,8 @@ https://www.youtube.com/watch?v=YCzL96nL7j0
 
 ## About GRU
 https://medium.com/@anishnama20/understanding-gated-recurrent-unit-gru-in-deep-learning-2e54923f3e2
+
+
+# For transformer
+https://www.youtube.com/watch?v=wjZofJX0v4M&list=PLZHQObOWTQDNU6R1_67000Dx_ZCJB-3pi&index=6
+https://arxiv.org/pdf/1706.03762
