@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a CNN Learns & Predicts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Kalam:wght@300;400;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#2b3a8f;
+    --teal:#0fb3c4;
+    --paper:#fbfdff;
+    --grid:#e4eefc;
+    --line:#243049;
+    --conv:#2bb3f0;
+    --pool:#27c46b;
+    --relu:#fb7185;
+    --dense:#8b5cf6;
+    --fc:#f97316;
+    --out:#eab308;
+    --input:#1f2937;
+    --loss:#ef4444;
+    --acc:#16a34a;
+    --card:#ffffff;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    font-family:'Kalam',cursive;
+    color:var(--line);
+    background-color:var(--paper);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size:26px 26px;
+    line-height:1.5;
+  }
+  .wrap{max-width:1040px;margin:0 auto;padding:26px 20px 80px}
+
+  header h1{
+    font-family:'Caveat',cursive;
+    color:var(--ink);
+    font-size:clamp(34px,6vw,52px);
+    margin:0 0 2px;
+    font-weight:700;
+    letter-spacing:.5px;
+  }
+  header h1 .u{border-bottom:4px solid var(--ink);padding-bottom:2px}
+  header p{font-family:'Patrick Hand',cursive;font-size:clamp(15px,2.4vw,19px);margin:6px 0 0;color:#41506b}
+
+  /* tabs */
+  .tabs{display:flex;gap:10px;margin:22px 0 18px;flex-wrap:wrap}
+  .tab{
+    font-family:'Caveat',cursive;font-size:24px;font-weight:700;
+    background:#fff;border:2.5px solid var(--line);border-radius:12px;
+    padding:6px 20px;cursor:pointer;color:var(--line);
+    box-shadow:3px 3px 0 rgba(36,48,73,.12);transition:transform .12s, box-shadow .12s;
+  }
+  .tab:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 rgba(36,48,73,.18)}
+  .tab[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .tab:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+
+  .panel{display:none}
+  .panel.active{display:block;animation:fade .25s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  .h2{
+    font-family:'Caveat',cursive;color:var(--teal);font-size:30px;font-weight:700;
+    margin:6px 0 4px;display:inline-block;border-bottom:3px solid var(--teal);
+  }
+  .lead{font-family:'Patrick Hand',cursive;font-size:18px;color:#41506b;margin:6px 0 16px;max-width:70ch}
+
+  /* controls */
+  .controls{background:#fff;border:2.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:18px;box-shadow:4px 4px 0 rgba(36,48,73,.10)}
+  .controls .label{font-family:'Caveat',cursive;font-size:22px;font-weight:700;color:var(--ink);margin-bottom:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    font-family:'Patrick Hand',cursive;font-size:16px;background:#f4f8ff;border:2px solid #c9d8f2;
+    border-radius:20px;padding:5px 12px;cursor:pointer;transition:transform .1s;
+  }
+  .chip:hover{transform:translateY(-1px)}
+  .chip[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .chip:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+
+  .btnrow{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .btn{
+    font-family:'Caveat',cursive;font-size:24px;font-weight:700;cursor:pointer;
+    border-radius:12px;padding:6px 22px;border:2.5px solid var(--line);background:#fff;color:var(--line);
+    box-shadow:3px 3px 0 rgba(36,48,73,.15);transition:transform .1s, box-shadow .1s, opacity .2s;
+  }
+  .btn.primary{background:var(--pool);border-color:#16934d;color:#06351c}
+  .btn.train{background:var(--fc);border-color:#c75a0c;color:#3a1900}
+  .btn:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 rgba(36,48,73,.22)}
+  .btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 rgba(36,48,73,.2)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:3px 3px 0 rgba(36,48,73,.1)}
+  .btn:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+
+  /* pipeline */
+  .pipe-scroll{overflow-x:auto;padding:8px 2px 16px;-webkit-overflow-scrolling:touch}
+  .pipe{display:flex;align-items:stretch;gap:0;min-width:max-content}
+  .stage{
+    width:96px;flex:0 0 auto;background:var(--card);border:2.5px solid #d7def0;border-radius:12px;
+    padding:8px 6px 9px;text-align:center;position:relative;transition:transform .2s, box-shadow .2s, border-color .2s;
+  }
+  .stage .nm{font-family:'Caveat',cursive;font-weight:700;font-size:19px;line-height:1;margin-bottom:2px}
+  .stage .op{font-family:'Patrick Hand',cursive;font-size:10.5px;color:#6b7790;min-height:24px;line-height:1.15}
+  .stage canvas{display:block;margin:4px auto 5px;border-radius:4px;background:#fff}
+  .stage .shape{font-family:'Patrick Hand',cursive;font-size:13px;font-weight:700;color:var(--line);background:#f2f6ff;border-radius:6px;padding:1px 4px}
+  .stage.on{transform:translateY(-6px) scale(1.04);box-shadow:0 8px 20px rgba(43,58,143,.18);z-index:2}
+  .stage.done{border-color:#bfe8cf}
+  .arrow{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:26px;color:#9aa6bf;font-size:22px;font-family:'Patrick Hand',cursive}
+  .arrow.lit{color:var(--ink)}
+
+  /* detail + result grid */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+  @media(max-width:720px){.grid2{grid-template-columns:1fr}}
+  .box{background:#fff;border:2.5px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:4px 4px 0 rgba(36,48,73,.10)}
+  .box .tag{font-family:'Caveat',cursive;font-size:22px;font-weight:700;color:var(--ink);margin-bottom:4px}
+  .box .now{font-family:'Caveat',cursive;font-size:20px;font-weight:700;margin-bottom:2px}
+  .box .note{font-family:'Patrick Hand',cursive;font-size:16px;color:#3a455e}
+  .shapeflow{font-family:'Patrick Hand',cursive;font-size:15px;color:#41506b;margin-top:8px}
+  .shapeflow b{color:var(--ink)}
+
+  /* probabilities */
+  .prob{display:flex;align-items:center;gap:8px;margin:5px 0}
+  .prob .ic{width:22px;text-align:center;font-size:16px}
+  .prob .nm2{font-family:'Patrick Hand',cursive;width:78px;font-size:14px}
+  .prob .bar{flex:1;height:16px;background:#eef2fb;border-radius:8px;overflow:hidden}
+  .prob .fill{height:100%;width:0;background:var(--conv);border-radius:8px;transition:width .5s ease}
+  .prob.win .fill{background:var(--pool)}
+  .prob .pct{font-family:'Patrick Hand',cursive;width:46px;text-align:right;font-size:14px;font-weight:700}
+  .prob.win .pct{color:var(--acc)}
+  .verdict{font-family:'Caveat',cursive;font-size:24px;font-weight:700;color:var(--ink);margin-top:6px;min-height:30px}
+
+  /* training loop */
+  .loop{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:6px 0 18px}
+  .node{
+    font-family:'Caveat',cursive;font-weight:700;font-size:20px;border-radius:12px;padding:8px 14px;
+    border:2.5px solid var(--line);background:#fff;text-align:center;min-width:120px;transition:transform .2s,box-shadow .2s,background .2s,color .2s;
+  }
+  .node small{display:block;font-family:'Patrick Hand',cursive;font-weight:400;font-size:12px;color:#6b7790}
+  .node.lit{transform:translateY(-4px) scale(1.05)}
+  .node.lit small{color:inherit;opacity:.85}
+  .node.n1.lit{background:var(--conv);color:#06324a;border-color:var(--conv)}
+  .node.n2.lit{background:var(--loss);color:#fff;border-color:var(--loss)}
+  .node.n3.lit{background:var(--dense);color:#fff;border-color:var(--dense)}
+  .node.n4.lit{background:var(--pool);color:#06351c;border-color:var(--pool)}
+  .loopArrow{color:#9aa6bf;font-size:22px;font-family:'Patrick Hand',cursive}
+
+  .chartwrap{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:720px){.chartwrap{grid-template-columns:1fr}}
+  .chartcard{background:#fff;border:2.5px solid var(--line);border-radius:14px;padding:12px 14px 8px;box-shadow:4px 4px 0 rgba(36,48,73,.10)}
+  .chartcard .ct{font-family:'Caveat',cursive;font-size:22px;font-weight:700;margin-bottom:2px}
+  .chartcard.lossc .ct{color:var(--loss)}
+  .chartcard.accc .ct{color:var(--acc)}
+  .chartcard canvas{width:100%;height:auto;display:block}
+  .readout{font-family:'Patrick Hand',cursive;font-size:15px;color:#41506b;margin-top:4px}
+  .readout b{color:var(--line)}
+
+  .sample{margin-top:16px}
+  .sample .row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .sample .imgbox{font-size:40px;background:#f4f8ff;border:2px solid #c9d8f2;border-radius:12px;width:64px;height:64px;display:flex;align-items:center;justify-content:center}
+  .sample .conf{flex:1;min-width:200px}
+  .sample .conf .bar{height:22px;background:#eef2fb;border-radius:11px;overflow:hidden}
+  .sample .conf .fill{height:100%;width:10%;background:var(--acc);border-radius:11px;transition:width .35s ease}
+  .sample .conf .cap{font-family:'Patrick Hand',cursive;font-size:15px;margin-top:4px}
+
+  .callout{font-family:'Patrick Hand',cursive;font-size:15px;background:#fff8e6;border:2px dashed var(--out);border-radius:12px;padding:10px 14px;margin-top:14px;color:#6b5a14}
+  .callout b{color:#9a7d10}
+
+  .legend{font-family:'Patrick Hand',cursive;font-size:13px;color:#6b7790;margin-top:10px;display:flex;gap:14px;flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="u">How a CNN Learns &amp; Predicts</span></h1>
+    <p>Watch one image flow through the network — and watch the network get smarter. Built on the CIFAR-10 architecture from your notes.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Choose a view">
+    <button class="tab" role="tab" id="tab-infer" aria-selected="true" aria-controls="panel-infer">▶ Inference</button>
+    <button class="tab" role="tab" id="tab-train" aria-selected="false" aria-controls="panel-train">📈 Training</button>
+  </div>
+
+  <!-- ============ INFERENCE ============ -->
+  <section class="panel active" id="panel-infer" role="tabpanel" aria-labelledby="tab-infer">
+    <div class="h2">The forward pass — making a guess</div>
+    <p class="lead">Pick a picture, then press <b>Run</b>. The image is just a grid of numbers. Each layer transforms those numbers and changes the <b>shape</b> of the data, until the final layer outputs one probability per class.</p>
+
+    <div class="controls">
+      <div class="label">1 · Pick an image to feed in</div>
+      <div class="chips" id="classChips"></div>
+      <div class="btnrow">
+        <button class="btn primary" id="runBtn">Run forward pass ▶</button>
+        <button class="btn" id="resetBtn">Reset</button>
+      </div>
+    </div>
+
+    <div class="pipe-scroll">
+      <div class="pipe" id="pipe"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="box">
+        <div class="tag">What's happening here</div>
+        <div class="now" id="stageNow">Idle — press Run to start.</div>
+        <div class="note" id="stageNote">The pipeline above is your whole network. Watch each block light up in turn.</div>
+        <div class="shapeflow" id="shapeFlow"></div>
+      </div>
+      <div class="box">
+        <div class="tag">Output — softmax probabilities</div>
+        <div id="probs"></div>
+        <div class="verdict" id="verdict"></div>
+      </div>
+    </div>
+
+    <div class="callout">
+      <b>Read the shapes:</b> width &amp; height <i>shrink</i> at each Pool (32 → 16 → 8), while depth <i>grows</i> at each Conv (3 → 32 → 64). The network trades "where things are" for "what things are."
+    </div>
+
+    <div class="legend">
+      <span><span class="sw" style="background:var(--conv)"></span>Conv</span>
+      <span><span class="sw" style="background:var(--relu)"></span>ReLU</span>
+      <span><span class="sw" style="background:var(--pool)"></span>Pool</span>
+      <span><span class="sw" style="background:var(--dense)"></span>Flatten</span>
+      <span><span class="sw" style="background:var(--fc)"></span>FC</span>
+      <span><span class="sw" style="background:var(--out)"></span>Output</span>
+    </div>
+  </section>
+
+  <!-- ============ TRAINING ============ -->
+  <section class="panel" id="panel-train" role="tabpanel" aria-labelledby="tab-train">
+    <div class="h2">Training — how it gets better</div>
+    <p class="lead">At first the network guesses randomly. Training repeats one simple loop thousands of times. Each pass, it measures how wrong it was, figures out which way to nudge every weight, and nudges them. Press <b>Train</b> and watch.</p>
+
+    <div class="loop" id="loop">
+      <div class="node n1" id="n1">Forward<small>predict the class</small></div>
+      <div class="loopArrow">→</div>
+      <div class="node n2" id="n2">Loss<small>how wrong?</small></div>
+      <div class="loopArrow">→</div>
+      <div class="node n3" id="n3">Backward<small>find gradients</small></div>
+      <div class="loopArrow">→</div>
+      <div class="node n4" id="n4">Update<small>nudge weights</small></div>
+    </div>
+
+    <div class="controls">
+      <div class="btnrow" style="margin-top:0">
+        <button class="btn train" id="trainBtn">Train the network 📈</button>
+        <button class="btn" id="trainReset">Reset</button>
+      </div>
+      <div class="readout" style="margin-top:10px">Epoch <b id="epochNum">0</b> / 15 &nbsp;·&nbsp; Loss <b id="lossNum">—</b> &nbsp;·&nbsp; Accuracy <b id="accNum">—</b></div>
+    </div>
+
+    <div class="chartwrap">
+      <div class="chartcard lossc">
+        <div class="ct">Loss — should go down ↓</div>
+        <canvas id="lossCanvas" width="440" height="220"></canvas>
+        <div class="readout">Lower loss = predictions closer to the truth.</div>
+      </div>
+      <div class="chartcard accc">
+        <div class="ct">Accuracy — should go up ↑</div>
+        <canvas id="accCanvas" width="440" height="220"></canvas>
+        <div class="readout">% of images the network labels correctly.</div>
+      </div>
+    </div>
+
+    <div class="box sample">
+      <div class="tag">The same cat 🐱, as training goes on</div>
+      <div class="row">
+        <div class="imgbox">🐱</div>
+        <div class="conf">
+          <div class="bar"><div class="fill" id="confFill"></div></div>
+          <div class="cap">Confidence it's a <b>cat</b>: <b id="confPct">10%</b> <span id="confTrend"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout">
+      <b>Why does loss start near 2.30?</b> With 10 equally-likely classes, a clueless network spreads its guess evenly (10% each). The cross-entropy loss of that is <b>ln(10) ≈ 2.30</b>. Training's whole job is to push this number down.
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- shared ----------
+  const CLASSES = [
+    {n:'airplane', e:'✈️'}, {n:'automobile', e:'🚗'}, {n:'bird', e:'🐦'},
+    {n:'cat', e:'🐱'}, {n:'deer', e:'🦌'}, {n:'dog', e:'🐶'},
+    {n:'frog', e:'🐸'}, {n:'horse', e:'🐴'}, {n:'ship', e:'🚢'}, {n:'truck', e:'🚚'}
+  ];
+  function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  function heatColor(v){ // v in 0..1 -> blue->teal->yellow ramp (activation feel)
+    const r=Math.round(255*Math.min(1,Math.max(0,1.6*v-0.4)));
+    const g=Math.round(255*Math.min(1,0.4+0.6*v));
+    const b=Math.round(255*Math.min(1,1.1-1.1*v));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  // ---------- tabs ----------
+  const tabs=[document.getElementById('tab-infer'),document.getElementById('tab-train')];
+  const panels={'tab-infer':document.getElementById('panel-infer'),'tab-train':document.getElementById('panel-train')};
+  tabs.forEach(t=>t.addEventListener('click',()=>{
+    tabs.forEach(x=>x.setAttribute('aria-selected', x===t?'true':'false'));
+    Object.values(panels).forEach(p=>p.classList.remove('active'));
+    panels[t.id].classList.add('active');
+  }));
+
+  // ======================================================
+  //  INFERENCE
+  // ======================================================
+  const STAGES=[
+    {nm:'Input', op:'RGB image', spatial:32, depth:3, color:'var(--input)', shape:'32×32×3',
+     note:'A tiny 32×32 color photo. The "3" is the Red, Green and Blue channels. To the network this is just 3072 numbers.'},
+    {nm:'Conv 1', op:'3×3 · pad 1 · 32 filters', spatial:32, depth:32, color:'var(--conv)', shape:'32×32×32',
+     note:'32 small filters slide across the image hunting for simple patterns — edges, corners, blobs of color. Padding keeps the size at 32×32, and depth jumps from 3 to 32.'},
+    {nm:'ReLU', op:'activation', spatial:32, depth:32, color:'var(--relu)', shape:'32×32×32',
+     note:'Keeps positive numbers, turns every negative into 0. This little kink lets the network learn curves and complex shapes, not just straight lines.'},
+    {nm:'Pool', op:'2×2 max pool', spatial:16, depth:32, color:'var(--pool)', shape:'16×16×32',
+     note:'Looks at each 2×2 square and keeps only the strongest value. Width and height halve (32 → 16); depth stays 32. Smaller data, and more robust to tiny shifts.'},
+    {nm:'Conv 2', op:'3×3 · pad 1 · 64 filters', spatial:16, depth:64, color:'var(--conv)', shape:'16×16×64',
+     note:'64 filters combine the simple patterns into richer ones — textures, ears, wheels. Depth grows from 32 to 64.'},
+    {nm:'ReLU', op:'activation', spatial:16, depth:64, color:'var(--relu)', shape:'16×16×64',
+     note:'Same trick again: clip every negative value to 0.'},
+    {nm:'Pool', op:'2×2 max pool', spatial:8, depth:64, color:'var(--pool)', shape:'8×8×64',
+     note:'Halve the size once more (16 → 8). We now hold a small, deep stack of feature maps: 8×8×64.'},
+    {nm:'Flatten', op:'8×8×64', spatial:0, depth:0, color:'var(--dense)', shape:'4096',
+     note:'Unroll the 3D block into one long line of numbers: 8 × 8 × 64 = 4096. Ready for the dense layers.'},
+    {nm:'FC', op:'dense layer', spatial:0, depth:0, color:'var(--fc)', shape:'128',
+     note:'A fully-connected layer mixes all 4096 numbers into 128 high-level features — the network\u2019s summary of the image.'},
+    {nm:'Output', op:'dense layer', spatial:0, depth:0, color:'var(--out)', shape:'10',
+     note:'10 raw scores, one per class. Higher score = the network leans that way (these are called logits).'},
+    {nm:'Softmax', op:'→ probabilities', spatial:0, depth:0, color:'var(--out)', shape:'10',
+     note:'Squashes the 10 scores into probabilities that add up to 100%. The biggest one is the network\u2019s final guess.'}
+  ];
+
+  const pipe=document.getElementById('pipe');
+  const cells=[];
+  STAGES.forEach((s,i)=>{
+    const stage=document.createElement('div');
+    stage.className='stage';
+    stage.style.borderColor='#d7def0';
+    const nm=document.createElement('div'); nm.className='nm'; nm.textContent=s.nm; nm.style.color=s.color;
+    const op=document.createElement('div'); op.className='op'; op.textContent=s.op;
+    const cv=document.createElement('canvas'); cv.width=64; cv.height=64; cv.style.width='62px'; cv.style.height='62px';
+    const sh=document.createElement('div'); sh.className='shape'; sh.textContent=s.shape;
+    stage.append(nm,op,cv,sh);
+    pipe.appendChild(stage);
+    cells.push({stage,cv,s});
+    if(i<STAGES.length-1){const a=document.createElement('div');a.className='arrow';a.textContent='→';a.dataset.idx=i;pipe.appendChild(a);}
+  });
+  const arrows=[...pipe.querySelectorAll('.arrow')];
+
+  // draw a stage canvas
+  function drawStage(idx, active, seed){
+    const {cv,s}=cells[idx];
+    const ctx=cv.getContext('2d');
+    ctx.clearRect(0,0,64,64);
+    if(idx===0){ // input emoji
+      ctx.fillStyle='#f4f8ff'; ctx.fillRect(0,0,64,64);
+      ctx.font='40px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(selected.e,32,34);
+      return;
+    }
+    if(s.spatial>0){ // feature-map heatmap, dim if inactive
+      const n=Math.min(s.spatial,16); // cap cells drawn
+      const cell=Math.floor(56/n), off=Math.floor((64-cell*n)/2);
+      const rnd=mulberry32(seed*131+idx*977);
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+        let v=rnd();
+        v=Math.pow(v,1.6); // sparser, ReLU-ish
+        ctx.fillStyle= active? heatColor(v) : `rgba(150,160,180,${0.18+0.25*v})`;
+        ctx.fillRect(off+x*cell,off+y*cell,cell-1,cell-1);
+      }
+    } else { // vector-style: a column of bars
+      const bars=10, bw=4, gap=2, total=bars*(bw+gap)-gap, x0=(64-total)/2;
+      const rnd=mulberry32(seed*53+idx*311);
+      for(let b=0;b<bars;b++){
+        const h=8+rnd()*44;
+        ctx.fillStyle= active? heatColor(rnd()) : 'rgba(150,160,180,.3)';
+        ctx.fillRect(x0+b*(bw+gap), 60-h, bw, h);
+      }
+    }
+  }
+
+  // class chips
+  let selected=CLASSES[3]; // cat default
+  const chipsWrap=document.getElementById('classChips');
+  CLASSES.forEach((c,i)=>{
+    const b=document.createElement('button');
+    b.className='chip'; b.type='button';
+    b.setAttribute('aria-pressed', c===selected?'true':'false');
+    b.innerHTML=`${c.e} ${c.n}`;
+    b.addEventListener('click',()=>{
+      selected=c;
+      [...chipsWrap.children].forEach(ch=>ch.setAttribute('aria-pressed','false'));
+      b.setAttribute('aria-pressed','true');
+      resetInfer();
+    });
+    chipsWrap.appendChild(b);
+  });
+
+  // probabilities (deterministic per class)
+  function computeProbs(cls){
+    const idx=CLASSES.indexOf(cls);
+    const rnd=mulberry32(idx*7919+13);
+    const logits=CLASSES.map(()=> rnd()*1.2 );
+    logits[idx]+= 3.2 + rnd()*1.0;           // winner
+    // a plausible runner-up
+    const ru=(idx+ (1+Math.floor(rnd()*9)))%10; logits[ru]+=1.0;
+    const m=Math.max(...logits);
+    const ex=logits.map(l=>Math.exp(l-m));
+    const sum=ex.reduce((a,b)=>a+b,0);
+    return ex.map(e=>e/sum);
+  }
+
+  const probsBox=document.getElementById('probs');
+  const verdict=document.getElementById('verdict');
+  function buildProbRows(){
+    probsBox.innerHTML='';
+    CLASSES.forEach((c,i)=>{
+      const row=document.createElement('div'); row.className='prob'; row.dataset.i=i;
+      row.innerHTML=`<span class="ic">${c.e}</span><span class="nm2">${c.n}</span><span class="bar"><span class="fill"></span></span><span class="pct">0%</span>`;
+      probsBox.appendChild(row);
+    });
+  }
+  buildProbRows();
+
+  function showProbs(){
+    const p=computeProbs(selected);
+    const winI=p.indexOf(Math.max(...p));
+    [...probsBox.children].forEach((row,i)=>{
+      row.classList.toggle('win', i===winI);
+      row.querySelector('.fill').style.width=(p[i]*100).toFixed(0)+'%';
+      row.querySelector('.pct').textContent=(p[i]*100).toFixed(0)+'%';
+    });
+    verdict.textContent=`Guess: ${CLASSES[winI].e} ${CLASSES[winI].n} (${(p[winI]*100).toFixed(0)}% sure)`;
+  }
+  function clearProbs(){
+    [...probsBox.children].forEach(row=>{
+      row.classList.remove('win');
+      row.querySelector('.fill').style.width='0%';
+      row.querySelector('.pct').textContent='0%';
+    });
+    verdict.textContent='';
+  }
+
+  const stageNow=document.getElementById('stageNow');
+  const stageNote=document.getElementById('stageNote');
+  const shapeFlow=document.getElementById('shapeFlow');
+  const runBtn=document.getElementById('runBtn');
+  const resetBtn=document.getElementById('resetBtn');
+
+  let running=false, seed=1;
+  function resetInfer(){
+    running=false;
+    cells.forEach((c,i)=>{c.stage.classList.remove('on','done'); drawStage(i,false,seed);});
+    arrows.forEach(a=>a.classList.remove('lit'));
+    stageNow.textContent='Idle — press Run to start.';
+    stageNote.textContent='The pipeline above is your whole network. Watch each block light up in turn.';
+    shapeFlow.innerHTML='';
+    clearProbs();
+    runBtn.disabled=false;
+  }
+
+  function sleep(ms){return new Promise(r=>setTimeout(r, reduce?0:ms));}
+
+  async function runInfer(){
+    if(running) return;
+    running=true; runBtn.disabled=true;
+    seed++;
+    cells.forEach((c,i)=>{c.stage.classList.remove('on','done'); drawStage(i,false,seed);});
+    arrows.forEach(a=>a.classList.remove('lit'));
+    clearProbs();
+    for(let i=0;i<STAGES.length;i++){
+      if(!running) return;
+      const s=STAGES[i];
+      cells[i].stage.classList.add('on');
+      drawStage(i,true,seed);
+      if(i>0) arrows[i-1].classList.add('lit');
+      stageNow.innerHTML=`<span style="color:${s.color}">${s.nm}</span> &nbsp;→&nbsp; shape <b>${s.shape}</b>`;
+      stageNote.textContent=s.note;
+      // running shape-flow trail
+      shapeFlow.innerHTML='Data shape so far: '+STAGES.slice(0,i+1)
+        .map((x,k)=> k===i?`<b>${x.shape}</b>`:x.shape).join(' → ');
+      await sleep(720);
+      cells[i].stage.classList.remove('on');
+      cells[i].stage.classList.add('done');
+    }
+    showProbs();
+    stageNow.textContent='Done — the network has made its guess.';
+    stageNote.textContent='Those 10 probabilities on the right are the final answer. The tallest bar wins.';
+    running=false; runBtn.disabled=false;
+  }
+
+  runBtn.addEventListener('click',runInfer);
+  resetBtn.addEventListener('click',resetInfer);
+  resetInfer();
+
+  // ======================================================
+  //  TRAINING
+  // ======================================================
+  const EPOCHS=15;
+  const lossSeries=[], accSeries=[], confSeries=[];
+  for(let e=0;e<=EPOCHS;e++){
+    const t=e/EPOCHS;
+    const noise=(mulberry32(e*97+5)()-0.5)*0.10;
+    const loss=Math.max(0.28, 2.30*Math.exp(-2.6*t) + 0.18 + (e===0?0:noise));
+    const acc=Math.min(0.86, 0.10 + 0.76*(1-Math.exp(-3.0*t)) + (e===0?0:noise*0.4));
+    const conf=Math.min(0.93, 0.10 + 0.85*(1-Math.exp(-2.7*t)));
+    lossSeries.push(e===0?2.30:loss);
+    accSeries.push(e===0?0.10:acc);
+    confSeries.push(e===0?0.10:conf);
+  }
+
+  const lossCv=document.getElementById('lossCanvas');
+  const accCv=document.getElementById('accCanvas');
+
+  function setupCanvas(cv){
+    const ratio=window.devicePixelRatio||1;
+    const w=cv.clientWidth||440, h=220;
+    cv.width=w*ratio; cv.height=h*ratio;
+    const ctx=cv.getContext('2d'); ctx.setTransform(ratio,0,0,ratio,0,0);
+    return {ctx,w,h};
+  }
+
+  function drawChart(cv, series, upto, opts){
+    const {ctx,w,h}=setupCanvas(cv);
+    const padL=38,padR=12,padT=14,padB=26;
+    const plotW=w-padL-padR, plotH=h-padT-padB;
+    ctx.clearRect(0,0,w,h);
+    // axes
+    ctx.strokeStyle='#d7def0'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(padL,padT); ctx.lineTo(padL,padT+plotH); ctx.lineTo(padL+plotW,padT+plotH); ctx.stroke();
+    // gridlines + y labels
+    ctx.fillStyle='#8a96ad'; ctx.font='11px "Patrick Hand", cursive'; ctx.textAlign='right'; ctx.textBaseline='middle';
+    for(let g=0;g<=opts.yticks;g++){
+      const yv=opts.ymin+(opts.ymax-opts.ymin)*(g/opts.yticks);
+      const y=padT+plotH-(plotH*g/opts.yticks);
+      ctx.strokeStyle='#eef2fb'; ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(padL+plotW,y); ctx.stroke();
+      ctx.fillStyle='#8a96ad'; ctx.fillText(opts.fmt(yv), padL-6, y);
+    }
+    // x label
+    ctx.textAlign='center'; ctx.fillText('epoch', padL+plotW/2, h-6);
+
+    const X=i=> padL + plotW*(i/EPOCHS);
+    const Y=v=> padT + plotH - plotH*((v-opts.ymin)/(opts.ymax-opts.ymin));
+
+    // line
+    ctx.strokeStyle=opts.color; ctx.lineWidth=3; ctx.lineJoin='round';
+    ctx.beginPath();
+    for(let i=0;i<=upto;i++){const x=X(i),y=Y(series[i]); i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}
+    ctx.stroke();
+    // last point dot
+    if(upto>=0){const x=X(upto),y=Y(series[upto]);ctx.fillStyle=opts.color;ctx.beginPath();ctx.arc(x,y,4.5,0,7);ctx.fill();}
+  }
+
+  let trainState=0; // 0..EPOCHS
+  function renderCharts(upto){
+    drawChart(lossCv, lossSeries, upto, {ymin:0,ymax:2.5,yticks:5,color:'#ef4444',fmt:v=>v.toFixed(1)});
+    drawChart(accCv, accSeries, upto, {ymin:0,ymax:1,yticks:5,color:'#16a34a',fmt:v=>Math.round(v*100)+'%'});
+  }
+
+  const epochNum=document.getElementById('epochNum');
+  const lossNum=document.getElementById('lossNum');
+  const accNum=document.getElementById('accNum');
+  const confFill=document.getElementById('confFill');
+  const confPct=document.getElementById('confPct');
+  const confTrend=document.getElementById('confTrend');
+  const trainBtn=document.getElementById('trainBtn');
+  const trainResetBtn=document.getElementById('trainReset');
+  const nodes=[document.getElementById('n1'),document.getElementById('n2'),document.getElementById('n3'),document.getElementById('n4')];
+
+  function updateReadout(e){
+    epochNum.textContent=e;
+    lossNum.textContent=lossSeries[e].toFixed(2);
+    accNum.textContent=Math.round(accSeries[e]*100)+'%';
+    confFill.style.width=Math.round(confSeries[e]*100)+'%';
+    confPct.textContent=Math.round(confSeries[e]*100)+'%';
+    confTrend.textContent = e===0?'' : (confSeries[e]>0.5?'— getting it right ✓':'— warming up…');
+  }
+
+  function resetTrain(){
+    trainState=0; trainingNow=false;
+    renderCharts(0); updateReadout(0);
+    confTrend.textContent='';
+    nodes.forEach(n=>n.classList.remove('lit'));
+    trainBtn.disabled=false;
+  }
+
+  let trainingNow=false;
+  async function pulseLoop(){
+    for(let k=0;k<4;k++){
+      nodes.forEach(n=>n.classList.remove('lit'));
+      nodes[k].classList.add('lit');
+      await sleep(reduce?0:150);
+    }
+    nodes.forEach(n=>n.classList.remove('lit'));
+  }
+
+  async function train(){
+    if(trainingNow) return;
+    trainingNow=true; trainBtn.disabled=true;
+    if(trainState>=EPOCHS){trainState=0;}
+    for(let e=trainState+1;e<=EPOCHS;e++){
+      if(!trainingNow) return;
+      await pulseLoop();
+      trainState=e;
+      renderCharts(e);
+      updateReadout(e);
+      await sleep(reduce?0:220);
+    }
+    nodes.forEach(n=>n.classList.remove('lit'));
+    trainingNow=false; trainBtn.disabled=false;
+  }
+
+  trainBtn.addEventListener('click',train);
+  trainResetBtn.addEventListener('click',resetTrain);
+
+  // initial paint + repaint on resize
+  function initTrain(){renderCharts(trainState); updateReadout(trainState);}
+  initTrain();
+  let rt; window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>renderCharts(trainState),150);});
+
+})();
+</script>
+</body>
+</html>

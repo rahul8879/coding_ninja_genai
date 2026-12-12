@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The 4 Knobs of a Conv Layer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Kalam:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1f2937; --ink-soft:#475569;
+    --paper:#fffdf8;
+    --line:#dbeafe;            /* faint blue grid */
+    --teal:#0d9488; --teal-bg:#ccfbf1;
+    --filters:#16a34a; --filters-bg:#dcfce7;
+    --kernel:#0e7490; --kernel-bg:#cffafe;
+    --stride:#7c3aed; --stride-bg:#ede9fe;
+    --pad:#ea580c; --pad-bg:#ffedd5;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:'Kalam',cursive;
+    color:var(--ink);
+    background-color:var(--paper);
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:26px 26px;
+    padding:28px 18px 60px;
+    line-height:1.5;
+  }
+  .wrap{max-width:1080px;margin:0 auto}
+
+  h1{
+    font-family:'Caveat',cursive;
+    font-size:clamp(34px,6vw,52px);
+    font-weight:700;color:#1e3a8a;
+    margin:0 0 2px;letter-spacing:.5px;
+  }
+  .sub{font-size:18px;color:var(--ink-soft);margin:0 0 22px}
+  .underline{
+    height:3px;width:230px;border-radius:3px;margin:-2px 0 20px;
+    background:linear-gradient(90deg,var(--teal),transparent);
+  }
+
+  /* ---- knob cards ---- */
+  .knobs{
+    display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:26px;
+  }
+  .card{
+    background:rgba(255,255,255,.78);
+    border:2.5px solid var(--ink);border-radius:14px;
+    padding:14px 16px 16px;
+    box-shadow:3px 3px 0 rgba(31,41,55,.12);
+  }
+  .badge{
+    display:inline-block;font-family:'Caveat',cursive;font-weight:700;
+    font-size:24px;padding:1px 14px;border-radius:20px;margin-bottom:6px;
+  }
+  .b-filters{background:var(--filters-bg);color:var(--filters)}
+  .b-kernel{background:var(--kernel-bg);color:var(--kernel)}
+  .b-stride{background:var(--stride-bg);color:var(--stride)}
+  .b-pad{background:var(--pad-bg);color:var(--pad)}
+  .card .desc{font-size:15.5px;color:var(--ink-soft);min-height:44px;margin:2px 0 10px}
+  .row{display:flex;align-items:center;gap:12px}
+  input[type=range]{flex:1;accent-color:var(--teal);height:22px;cursor:pointer}
+  .val{
+    font-family:'Caveat',cursive;font-weight:700;font-size:30px;
+    min-width:46px;text-align:center;color:var(--ink);
+  }
+
+  /* ---- stage ---- */
+  .stage{
+    background:rgba(255,255,255,.78);
+    border:2.5px solid var(--ink);border-radius:16px;
+    padding:22px;box-shadow:3px 3px 0 rgba(31,41,55,.12);
+  }
+  .boards{
+    display:flex;align-items:center;justify-content:center;
+    gap:18px;flex-wrap:wrap;
+  }
+  .board-col{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .board-label{font-family:'Caveat',cursive;font-size:24px;font-weight:700}
+  .lab-in{color:var(--kernel)} .lab-out{color:var(--teal)}
+  .dim{font-size:14px;color:var(--ink-soft);margin-top:-4px}
+
+  .grid{display:grid;gap:2px;background:#94a3b8;padding:2px;border-radius:6px}
+  .cell{
+    background:#eef2f7;border-radius:2px;transition:background .12s,transform .12s;
+  }
+  .cell.imgcell{background:#e0f2fe}
+  .cell.padcell{background:#fde2c7;color:#9a3412}
+  .cell.lit{background:var(--stride);box-shadow:0 0 0 1.5px #fff inset}
+  .cell.outcell{background:#eef2f7}
+  .cell.done{background:#99f6e4}
+  .cell.active{background:var(--teal);transform:scale(1.12)}
+
+  .arrow{font-family:'Caveat',cursive;font-size:40px;color:var(--ink-soft);font-weight:700}
+
+  .narrate{
+    text-align:center;font-size:18px;margin:18px auto 6px;max-width:640px;color:var(--ink);
+  }
+  .narrate b{color:var(--teal)}
+  .warn{text-align:center;color:#b91c1c;font-size:17px;margin:14px 0}
+
+  /* ---- formula ---- */
+  .formula{
+    margin:18px auto 4px;max-width:680px;
+    border:2.5px solid var(--teal);border-radius:12px;
+    background:#f0fdfa;padding:14px 18px;text-align:center;
+    font-family:'Caveat',cursive;font-size:27px;font-weight:600;color:var(--ink);
+  }
+  .formula .pill{
+    background:var(--teal-bg);color:var(--teal);padding:0 12px;border-radius:16px;
+    font-weight:700;
+  }
+  .formula .num-pad{color:var(--pad);font-weight:700}
+  .formula .num-k{color:var(--kernel);font-weight:700}
+  .formula .num-s{color:var(--stride);font-weight:700}
+  .formula .num-in{color:var(--kernel);font-weight:700}
+
+  /* ---- depth strip ---- */
+  .depth{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:18px;flex-wrap:wrap}
+  .stack{position:relative;height:60px;display:flex;align-items:center}
+  .fmap{
+    width:34px;height:34px;border:2px solid #0f766e;background:var(--teal-bg);
+    border-radius:4px;margin-left:-24px;box-shadow:1px 1px 2px rgba(0,0,0,.15);
+  }
+  .fmap:first-child{margin-left:0}
+  .depth-txt{font-family:'Caveat',cursive;font-size:23px;font-weight:700;color:var(--teal)}
+
+  /* ---- controls ---- */
+  .controls{display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+  button{
+    font-family:'Kalam',cursive;font-weight:700;font-size:16px;cursor:pointer;
+    border:2.5px solid var(--ink);border-radius:10px;padding:8px 18px;
+    background:#fff;color:var(--ink);box-shadow:2px 2px 0 rgba(31,41,55,.18);
+    transition:transform .06s;
+  }
+  button:hover{background:#f8fafc}
+  button:active{transform:translate(2px,2px);box-shadow:none}
+  button.play{background:var(--teal);color:#fff;border-color:#0f766e}
+  .presets{display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  button.preset{font-size:15px;padding:7px 14px}
+  .preset .tag{font-family:'Caveat',cursive;font-weight:700;font-size:19px}
+
+  @media (max-width:560px){
+    .knobs{grid-template-columns:1fr}
+    .card .desc{min-height:0}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .cell{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>The 4 Knobs of a Conv Layer</h1>
+  <div class="underline"></div>
+  <p class="sub">Turn the dials. Watch the kernel slide and the feature map change shape.</p>
+
+  <!-- KNOBS -->
+  <div class="knobs">
+    <div class="card">
+      <span class="badge b-filters">Filters</span>
+      <div class="desc">How many kernels run in parallel. Each one writes its own feature map, so this dial sets the <b>depth</b> of the output stack.</div>
+      <div class="row">
+        <input type="range" id="filters" min="1" max="8" value="3">
+        <span class="val" id="filters-v">3</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="badge b-kernel">Kernel size</span>
+      <div class="desc">The width of the little window that scans the image. Bigger window = wider view, but it eats more off the edges.</div>
+      <div class="row">
+        <input type="range" id="kernel" min="1" max="5" value="3">
+        <span class="val" id="kernel-v">3</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="badge b-stride">Stride</span>
+      <div class="desc">How far the window jumps each step. Drag it up and the window skips cells — fewer stops, smaller map.</div>
+      <div class="row">
+        <input type="range" id="stride" min="1" max="4" value="1">
+        <span class="val" id="stride-v">1</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="badge b-pad">Padding</span>
+      <div class="desc">A ring of zeros wrapped around the image. It gives the window room at the borders so the map can stay full-size.</div>
+      <div class="row">
+        <input type="range" id="pad" min="0" max="3" value="0">
+        <span class="val" id="pad-v">0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- STAGE -->
+  <div class="stage">
+    <div class="boards">
+      <div class="board-col">
+        <div class="board-label lab-in">input + padding</div>
+        <div class="grid" id="in-grid"></div>
+        <div class="dim" id="in-dim"></div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="board-col">
+        <div class="board-label lab-out">feature map</div>
+        <div class="grid" id="out-grid"></div>
+        <div class="dim" id="out-dim"></div>
+      </div>
+    </div>
+
+    <div class="narrate" id="narrate"></div>
+    <div class="warn" id="warn" style="display:none"></div>
+
+    <div class="formula" id="formula"></div>
+
+    <div class="depth">
+      <div class="stack" id="stack"></div>
+      <div class="depth-txt" id="depth-txt"></div>
+    </div>
+
+    <div class="controls">
+      <button class="play" id="play">▶ Slide</button>
+      <button id="step">Step</button>
+      <button id="reset">Reset</button>
+    </div>
+
+    <div class="presets">
+      <button class="preset" id="p1"><span class="tag">padding holds it →</span> 8·8 stays 8·8</button>
+      <button class="preset" id="p2"><span class="tag">stride shrinks it →</span> 8·8 down to 3·3</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const state = { inSize:8, kernel:3, stride:1, pad:0, filters:3 };
+
+  const inGrid = $('in-grid'), outGrid = $('out-grid');
+  let inCells = [], outCells = [];
+  let positions = [], step = -1, timer = null;
+
+  function outN(){
+    return Math.floor((state.inSize + 2*state.pad - state.kernel)/state.stride) + 1;
+  }
+  function padded(){ return state.inSize + 2*state.pad; }
+  function valid(){ return state.kernel <= padded() && outN() >= 1; }
+  function cellPx(n){ return Math.max(15, Math.min(38, Math.floor(330/n))); }
+
+  function buildGrids(){
+    stopPlay();
+    step = -1;
+    const P = padded(), cs = cellPx(P);
+    // input grid
+    inGrid.style.gridTemplateColumns = `repeat(${P}, ${cs}px)`;
+    inGrid.innerHTML = ''; inCells = [];
+    const p = state.pad;
+    for(let r=0;r<P;r++){
+      const row=[];
+      for(let c=0;c<P;c++){
+        const d=document.createElement('div');
+        d.className='cell';
+        d.style.width=cs+'px'; d.style.height=cs+'px';
+        const isPad = r<p || c<p || r>=P-p || c>=P-p;
+        d.classList.add(isPad?'padcell':'imgcell');
+        if(isPad && cs>=22){ d.style.fontSize=(cs*0.5)+'px'; d.style.textAlign='center'; d.style.lineHeight=cs+'px'; d.textContent='0'; }
+        inGrid.appendChild(d); row.push(d);
+      }
+      inCells.push(row);
+    }
+    // output grid
+    if(valid()){
+      const N=outN(), os=cellPx(N>0?Math.max(N,4):4);
+      outGrid.style.gridTemplateColumns = `repeat(${N}, ${os}px)`;
+      outGrid.innerHTML=''; outCells=[]; positions=[];
+      for(let r=0;r<N;r++){
+        const row=[];
+        for(let c=0;c<N;c++){
+          const d=document.createElement('div');
+          d.className='cell outcell';
+          d.style.width=os+'px'; d.style.height=os+'px';
+          outGrid.appendChild(d); row.push(d);
+          positions.push([r,c]);
+        }
+        outCells.push(row);
+      }
+    } else {
+      outGrid.innerHTML=''; outCells=[]; positions=[];
+    }
+    updateText();
+    renderStep();
+  }
+
+  function clearLit(){
+    for(const row of inCells) for(const d of row) d.classList.remove('lit');
+  }
+
+  function renderStep(){
+    clearLit();
+    if(!valid()) return;
+    // mark output progress
+    for(let i=0;i<positions.length;i++){
+      const [r,c]=positions[i];
+      const cell=outCells[r][c];
+      cell.classList.remove('done','active');
+      if(i<step) cell.classList.add('done');
+      else if(i===step) cell.classList.add('active');
+    }
+    // light the current kernel window on the input
+    if(step>=0 && step<positions.length){
+      const [or,oc]=positions[step];
+      const r0=or*state.stride, c0=oc*state.stride;
+      for(let r=r0;r<r0+state.kernel;r++)
+        for(let c=c0;c<c0+state.kernel;c++)
+          if(inCells[r]&&inCells[r][c]) inCells[r][c].classList.add('lit');
+    }
+  }
+
+  function doStep(){
+    if(!valid()) return;
+    if(step < positions.length-1){ step++; renderStep(); }
+    else { stopPlay(); }
+  }
+  function playPause(){
+    if(!valid()) return;
+    if(timer){ stopPlay(); return; }
+    if(step>=positions.length-1) step=-1;
+    $('play').textContent='❚❚ Pause';
+    timer=setInterval(()=>{
+      if(step>=positions.length-1){ stopPlay(); return; }
+      doStep();
+    }, 230);
+  }
+  function stopPlay(){ if(timer){clearInterval(timer);timer=null;} $('play').textContent='▶ Slide'; }
+  function reset(){ stopPlay(); step=-1; renderStep(); }
+
+  function updateText(){
+    const N = outN();
+    // dims
+    $('in-dim').textContent = `${padded()} × ${padded()}  (${state.inSize}×${state.inSize} + ${state.pad} pad)`;
+    $('out-dim').textContent = valid() ? `${N} × ${N}` : '—';
+
+    // narration
+    const warn=$('warn');
+    if(!valid()){
+      warn.style.display='block';
+      warn.textContent='The kernel is bigger than the padded input — there is nothing to slide over. Lower the kernel size or add padding.';
+      $('narrate').innerHTML='';
+    } else {
+      warn.style.display='none';
+      const change = N>state.inSize ? 'grew' : (N<state.inSize ? 'shrank' : 'stayed the same');
+      $('narrate').innerHTML =
+        `A <b>${state.inSize}×${state.inSize}</b> input, scanned by a <b>${state.kernel}×${state.kernel}</b> kernel `+
+        `at stride <b>${state.stride}</b> with <b>${state.pad}</b> padding, `+
+        `gives a <b>${N}×${N}</b> map — it ${change}.`;
+    }
+
+    // formula
+    if(valid()){
+      $('formula').innerHTML =
+        `out = ⌊( <span class="num-in">${state.inSize}</span> + 2·<span class="num-pad">${state.pad}</span> − <span class="num-k">${state.kernel}</span> ) ÷ <span class="num-s">${state.stride}</span>⌋ + 1 = <span class="pill">${N}</span>`;
+    } else {
+      $('formula').innerHTML = `out = ⌊( in + 2·pad − k ) ÷ stride⌋ + 1`;
+    }
+
+    // depth stack
+    const stack=$('stack'); stack.innerHTML='';
+    for(let i=0;i<state.filters;i++){
+      const f=document.createElement('div'); f.className='fmap';
+      f.style.zIndex=state.filters-i;
+      f.style.opacity=(0.55+0.45*(i+1)/state.filters).toFixed(2);
+      stack.appendChild(f);
+    }
+    const d = valid()?`${N}×${N}`:'?';
+    $('depth-txt').innerHTML = `${state.filters} filters → output volume ${d}×<u>${state.filters}</u>`;
+  }
+
+  // wire sliders
+  ['filters','kernel','stride','pad'].forEach(k=>{
+    const el=$(k);
+    el.addEventListener('input',()=>{
+      state[k==='filters'?'filters':k]=parseInt(el.value,10);
+      $(k+'-v').textContent=el.value;
+      if(k==='filters') updateText();   // depth only — no reslide needed
+      else buildGrids();
+    });
+  });
+  // input size has no slider in the four knobs; presets drive it. keep fixed at 8 otherwise.
+
+  $('play').addEventListener('click',playPause);
+  $('step').addEventListener('click',()=>{stopPlay();doStep();});
+  $('reset').addEventListener('click',reset);
+
+  function applyPreset(o){
+    state.inSize=o.inSize; state.kernel=o.kernel; state.stride=o.stride; state.pad=o.pad;
+    $('kernel').value=o.kernel; $('kernel-v').textContent=o.kernel;
+    $('stride').value=o.stride; $('stride-v').textContent=o.stride;
+    $('pad').value=o.pad; $('pad-v').textContent=o.pad;
+    buildGrids();
+  }
+  $('p1').addEventListener('click',()=>applyPreset({inSize:8,kernel:3,stride:1,pad:1}));
+  $('p2').addEventListener('click',()=>applyPreset({inSize:8,kernel:3,stride:2,pad:0}));
+
+  buildGrids();
+})();
+</script>
+</body>
+</html>

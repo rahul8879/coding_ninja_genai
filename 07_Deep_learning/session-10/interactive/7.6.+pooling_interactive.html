@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pooling in CNNs — Interactive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Kalam:wght@400;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#2b2b3a;
+    --paper:#fffdf7;
+    --grid:#d7e3f4;
+    --max:#e8590c;       /* orange */
+    --avg:#1c7ed6;       /* blue   */
+    --gap:#2f9e44;       /* green  */
+    --max-soft:#ffe8d6;
+    --avg-soft:#d8ecff;
+    --gap-soft:#d8f5dd;
+    --line:#c9c3b6;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Kalam', cursive;
+    color:var(--ink);
+    background-color:var(--paper);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size:26px 26px;
+    padding:32px 18px 60px;
+    line-height:1.5;
+  }
+  .wrap{max-width:820px;margin:0 auto;}
+  h1{
+    font-family:'Caveat', cursive;
+    font-size:3rem;
+    text-align:center;
+    margin:0 0 4px;
+    color:var(--ink);
+  }
+  .subtitle{
+    text-align:center;
+    font-family:'Patrick Hand', cursive;
+    font-size:1.15rem;
+    color:#6a6a7a;
+    margin:0 0 26px;
+  }
+  .callout{
+    border:2.5px solid var(--line);
+    border-radius:14px;
+    padding:14px 18px;
+    background:#fffef9;
+    margin:0 0 26px;
+    box-shadow:3px 3px 0 rgba(0,0,0,0.04);
+  }
+  .callout b{font-family:'Caveat',cursive;font-size:1.35rem;}
+
+  /* ---- tab buttons ---- */
+  .tabs{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:22px;}
+  .tab{
+    font-family:'Patrick Hand',cursive;
+    font-size:1.05rem;
+    cursor:pointer;
+    border:2.5px solid var(--ink);
+    background:#fff;
+    color:var(--ink);
+    padding:9px 16px;
+    border-radius:12px;
+    transition:transform .08s, box-shadow .08s;
+    box-shadow:3px 3px 0 rgba(0,0,0,0.12);
+  }
+  .tab:hover{transform:translateY(-1px);}
+  .tab:active{transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(0,0,0,0.12);}
+  .tab.active[data-type="max"]{background:var(--max);color:#fff;border-color:var(--max);}
+  .tab.active[data-type="avg"]{background:var(--avg);color:#fff;border-color:var(--avg);}
+  .tab.active[data-type="gap"]{background:var(--gap);color:#fff;border-color:var(--gap);}
+
+  /* ---- stage ---- */
+  .stage{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:18px;
+    flex-wrap:wrap;
+    margin-bottom:10px;
+  }
+  .panel{text-align:center;}
+  .panel .label{
+    font-family:'Patrick Hand',cursive;
+    font-size:1.05rem;
+    margin-bottom:8px;
+    color:#555;
+  }
+  .grid{display:grid;gap:6px;justify-content:center;}
+  .cell{
+    width:54px;height:54px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Kalam',cursive;font-weight:700;font-size:1.25rem;
+    border:2.5px solid #b9c4d6;
+    border-radius:10px;
+    background:#fff;
+    transition:background .15s, border-color .15s, transform .15s;
+  }
+  .cell.win{transform:scale(1.04);}
+  .arrow{font-family:'Caveat',cursive;font-size:2.6rem;color:#999;}
+  .out{width:64px;height:64px;font-size:1.35rem;}
+  .out.empty{background:#f4f1ea;color:#cbc6ba;border-style:dashed;}
+  .out.filled{border-width:3px;}
+
+  /* type-specific highlight colors */
+  .type-max .cell.win{background:var(--max-soft);border-color:var(--max);}
+  .type-avg .cell.win{background:var(--avg-soft);border-color:var(--avg);}
+  .type-gap .cell.win{background:var(--gap-soft);border-color:var(--gap);}
+  .type-max .out.active{background:var(--max-soft);border-color:var(--max);}
+  .type-avg .out.active{background:var(--avg-soft);border-color:var(--avg);}
+  .type-gap .out.active{background:var(--gap-soft);border-color:var(--gap);}
+  .type-max .out.filled{border-color:var(--max);}
+  .type-avg .out.filled{border-color:var(--avg);}
+  .type-gap .out.filled{border-color:var(--gap);}
+
+  /* ---- explanation line ---- */
+  .explain{
+    text-align:center;
+    min-height:40px;
+    font-family:'Patrick Hand',cursive;
+    font-size:1.25rem;
+    margin:6px auto 18px;
+    padding:8px 14px;
+    border-radius:10px;
+    max-width:640px;
+  }
+  .type-max .explain{background:var(--max-soft);}
+  .type-avg .explain{background:var(--avg-soft);}
+  .type-gap .explain{background:var(--gap-soft);}
+  .explain .res{font-family:'Caveat',cursive;font-size:1.7rem;font-weight:700;}
+  .type-max .res{color:var(--max);}
+  .type-avg .res{color:var(--avg);}
+  .type-gap .res{color:var(--gap);}
+
+  /* ---- controls ---- */
+  .controls{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;}
+  .btn{
+    font-family:'Patrick Hand',cursive;font-size:1rem;cursor:pointer;
+    border:2.5px solid var(--ink);background:#fff;color:var(--ink);
+    padding:8px 18px;border-radius:12px;
+    box-shadow:3px 3px 0 rgba(0,0,0,0.12);
+    transition:transform .08s, box-shadow .08s;
+  }
+  .btn:hover{transform:translateY(-1px);}
+  .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(0,0,0,0.12);}
+  .btn.primary{background:#ffe066;border-color:#f59f00;}
+  .meta{text-align:center;font-family:'Patrick Hand',cursive;color:#777;margin:4px 0 30px;font-size:.98rem;}
+
+  /* ---- summary table ---- */
+  h2{font-family:'Caveat',cursive;font-size:2.1rem;text-align:center;margin:34px 0 14px;}
+  table{
+    width:100%;border-collapse:separate;border-spacing:0;
+    font-family:'Kalam',cursive;
+    border:3px solid var(--ink);border-radius:14px;overflow:hidden;
+    box-shadow:4px 4px 0 rgba(0,0,0,0.06);
+  }
+  th,td{padding:12px 14px;text-align:left;border-bottom:2px solid #e7e2d6;vertical-align:top;}
+  th{font-family:'Patrick Hand',cursive;font-size:1.1rem;background:#fff7e0;border-bottom:3px solid var(--ink);}
+  tr:last-child td{border-bottom:none;}
+  td.type{font-family:'Caveat',cursive;font-size:1.5rem;font-weight:700;white-space:nowrap;}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:middle;}
+  .d-max{background:var(--max);}
+  .d-avg{background:var(--avg);}
+  .d-gap{background:var(--gap);}
+
+  .modern{
+    margin-top:26px;
+    border:2.5px dashed #f59f00;
+    background:#fff9e6;
+    border-radius:14px;
+    padding:14px 18px;
+    font-family:'Patrick Hand',cursive;
+    font-size:1.12rem;
+    text-align:center;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Pooling Layers, Visualized</h1>
+  <p class="subtitle">Max · Average · Global Average — slide the window and watch it downsample</p>
+
+  <div class="callout">
+    <b>What does pooling do?</b><br>
+    It <i>shrinks</i> a feature map — keeping the important signal while throwing away spatial detail.
+    Fewer numbers → less compute, fewer parameters downstream, and a bit of translation invariance.
+    Here we pool a <b>4×4</b> map with a <b>2×2</b> window and <b>stride 2</b>, producing a <b>2×2</b> output.
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-type="max">🟠 Max Pooling</button>
+    <button class="tab" data-type="avg">🔵 Average Pooling</button>
+    <button class="tab" data-type="gap">🟢 Global Avg Pooling</button>
+  </div>
+
+  <div id="stageHost" class="type-max">
+    <div class="stage">
+      <div class="panel">
+        <div class="label">Input feature map (4×4)</div>
+        <div id="inputGrid" class="grid"></div>
+      </div>
+      <div class="arrow">➜</div>
+      <div class="panel">
+        <div class="label" id="outLabel">Output (2×2)</div>
+        <div id="outputGrid" class="grid"></div>
+      </div>
+    </div>
+
+    <div id="explain" class="explain">Press <b>Play</b> or <b>Step</b> to begin.</div>
+
+    <div class="controls">
+      <button class="btn primary" id="playBtn">▶ Play</button>
+      <button class="btn" id="stepBtn">Step ▸</button>
+      <button class="btn" id="resetBtn">↺ Reset</button>
+      <button class="btn" id="randBtn">🎲 New numbers</button>
+    </div>
+    <div class="meta" id="meta"></div>
+  </div>
+
+  <h2>Quick comparison</h2>
+  <table>
+    <thead>
+      <tr><th>Type</th><th>Keeps</th><th>Used for</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="type"><span class="dot d-max"></span>Max Pooling</td>
+        <td>The strongest activation in each window (the brightest feature)</td>
+        <td>Standard downsampling in conv blocks — emphasizes sharp, dominant features like edges</td>
+      </tr>
+      <tr>
+        <td class="type"><span class="dot d-avg"></span>Average Pooling</td>
+        <td>The mean of each window (smoothed, blended signal)</td>
+        <td>Smoother downsampling when you want overall presence rather than the peak</td>
+      </tr>
+      <tr>
+        <td class="type"><span class="dot d-gap"></span>Global Avg Pooling</td>
+        <td>One number per channel — the mean of the entire map</td>
+        <td>Replacing Flatten + Dense before the classifier; far fewer params, less overfitting</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="modern">
+    🆕 Modern note: some architectures skip pooling entirely and use strided convolutions instead — same downsampling, but learnable.
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---- state ----
+  var matrix = [];
+  var type = 'max';
+  var step = 0;            // index of the window currently being computed
+  var playing = false;
+  var timer = null;
+
+  // 2x2 windows over a 4x4 map, stride 2 -> top-left corners
+  var WINDOWS = [[0,0],[0,2],[2,0],[2,2]];
+
+  var inputGrid = document.getElementById('inputGrid');
+  var outputGrid = document.getElementById('outputGrid');
+  var explainEl = document.getElementById('explain');
+  var metaEl    = document.getElementById('meta');
+  var outLabel  = document.getElementById('outLabel');
+  var host      = document.getElementById('stageHost');
+
+  function randMatrix(){
+    matrix = [];
+    for(var r=0;r<4;r++){
+      var row=[];
+      for(var c=0;c<4;c++){ row.push(Math.floor(Math.random()*10)); }
+      matrix.push(row);
+    }
+  }
+
+  function totalSteps(){ return type==='gap' ? 1 : WINDOWS.length; }
+
+  function windowCells(s){
+    if(type==='gap'){
+      var all=[];
+      for(var r=0;r<4;r++) for(var c=0;c<4;c++) all.push([r,c]);
+      return all;
+    }
+    var r0=WINDOWS[s][0], c0=WINDOWS[s][1];
+    return [[r0,c0],[r0,c0+1],[r0+1,c0],[r0+1,c0+1]];
+  }
+
+  function windowValues(s){
+    return windowCells(s).map(function(p){ return matrix[p[0]][p[1]]; });
+  }
+
+  function computeResult(s){
+    var vals = windowValues(s);
+    if(type==='max') return Math.max.apply(null, vals);
+    var sum = vals.reduce(function(a,b){return a+b;},0);
+    return +(sum/vals.length).toFixed(1);
+  }
+
+  function renderInput(){
+    inputGrid.style.gridTemplateColumns = 'repeat(4, 54px)';
+    inputGrid.innerHTML='';
+    var active = {};
+    if(step < totalSteps()){
+      windowCells(step).forEach(function(p){ active[p[0]+'_'+p[1]] = true; });
+    }
+    for(var r=0;r<4;r++){
+      for(var c=0;c<4;c++){
+        var d=document.createElement('div');
+        d.className='cell'+(active[r+'_'+c]?' win':'');
+        d.textContent=matrix[r][c];
+        inputGrid.appendChild(d);
+      }
+    }
+  }
+
+  function renderOutput(){
+    if(type==='gap'){
+      outLabel.textContent='Output (1×1)';
+      outputGrid.style.gridTemplateColumns='repeat(1, 64px)';
+      outputGrid.innerHTML='';
+      var d=document.createElement('div');
+      d.className='cell out';
+      if(step>=1){ d.classList.add('filled'); d.textContent=computeResult(0); }
+      else { d.classList.add('empty','active'); d.textContent='?'; }
+      outputGrid.appendChild(d);
+      return;
+    }
+    outLabel.textContent='Output (2×2)';
+    outputGrid.style.gridTemplateColumns='repeat(2, 64px)';
+    outputGrid.innerHTML='';
+    for(var i=0;i<WINDOWS.length;i++){
+      var d=document.createElement('div');
+      d.className='cell out';
+      if(i<step){ d.classList.add('filled'); d.textContent=computeResult(i); }
+      else if(i===step){ d.classList.add('empty','active'); d.textContent='?'; }
+      else { d.classList.add('empty'); d.textContent=''; }
+      outputGrid.appendChild(d);
+    }
+  }
+
+  function renderExplain(){
+    if(step>=totalSteps()){
+      explainEl.innerHTML = type==='gap'
+        ? 'Whole map collapses to a single value: <span class="res">'+computeResult(0)+'</span> ✓'
+        : 'Done! The 4×4 map became a 2×2 map. ✓';
+      return;
+    }
+    var vals = windowValues(step);
+    var res = computeResult(step);
+    if(type==='max'){
+      explainEl.innerHTML = 'max(' + vals.join(', ') + ') = <span class="res">'+res+'</span>';
+    } else if(type==='avg'){
+      explainEl.innerHTML = 'avg(' + vals.join(', ') + ') = '+vals.join('+')+' ÷ '+vals.length+' = <span class="res">'+res+'</span>';
+    } else {
+      var sum = vals.reduce(function(a,b){return a+b;},0);
+      explainEl.innerHTML = 'mean of all 16 values = '+sum+' ÷ 16 = <span class="res">'+res+'</span>';
+    }
+  }
+
+  function renderMeta(){
+    var t = totalSteps();
+    var shown = Math.min(step, t);
+    metaEl.textContent = type==='gap'
+      ? (step>=1 ? '1 / 1 region pooled' : '0 / 1 region pooled')
+      : shown + ' / ' + t + ' windows pooled';
+  }
+
+  function renderAll(){
+    host.className = 'type-'+type;
+    renderInput(); renderOutput(); renderExplain(); renderMeta();
+  }
+
+  function next(){
+    if(step < totalSteps()){
+      step++;
+      renderAll();
+    }
+    if(step >= totalSteps()){ stop(); }
+  }
+
+  function play(){
+    if(playing) return;
+    if(step >= totalSteps()) step = 0;
+    playing = true;
+    document.getElementById('playBtn').textContent = '⏸ Pause';
+    timer = setInterval(function(){
+      if(step >= totalSteps()){ stop(); return; }
+      next();
+    }, 1100);
+  }
+  function stop(){
+    playing=false;
+    if(timer){ clearInterval(timer); timer=null; }
+    document.getElementById('playBtn').textContent='▶ Play';
+  }
+  function togglePlay(){ playing ? stop() : play(); }
+
+  function reset(){ stop(); step=0; renderAll(); }
+  function randomize(){ stop(); randMatrix(); step=0; renderAll(); }
+
+  // ---- wiring ----
+  document.querySelectorAll('.tab').forEach(function(tab){
+    tab.addEventListener('click', function(){
+      document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active');});
+      tab.classList.add('active');
+      type = tab.getAttribute('data-type');
+      reset();
+    });
+  });
+  document.getElementById('playBtn').addEventListener('click', togglePlay);
+  document.getElementById('stepBtn').addEventListener('click', function(){ stop(); next(); });
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('randBtn').addEventListener('click', randomize);
+
+  // init
+  randMatrix();
+  renderAll();
+})();
+</script>
+</body>
+</html>

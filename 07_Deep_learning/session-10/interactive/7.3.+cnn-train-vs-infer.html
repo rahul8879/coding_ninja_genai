@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CNN: Training vs Inference</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Caveat:wght@400;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#2b2b2b; --blue:#2563eb; --amber:#b45309; --green:#15803d;
+    --pink:#be185d; --red:#dc2626; --paper:#fffdf7; --line:#e9e4d4;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:'Caveat',cursive; color:var(--ink);
+    background:
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0/100% 28px,
+      linear-gradient(90deg,var(--line) 1px, transparent 1px) 0 0/28px 100%,
+      var(--paper);
+    padding:26px 22px 40px; max-width:900px; margin:0 auto;
+  }
+  h1{font-family:'Caveat Brush'; font-size:38px; color:var(--blue); line-height:1;}
+  .sub{font-size:20px; color:#6b6b6b; margin:2px 0 16px;}
+
+  /* mode toggle */
+  .toggle{display:flex; gap:0; background:#fff; border:2px solid #ddd; border-radius:14px;
+          overflow:hidden; width:max-content; margin:0 auto 8px;}
+  .toggle button{font-family:'Caveat Brush'; font-size:23px; padding:10px 26px; border:0;
+          background:transparent; color:#888; cursor:pointer; transition:.2s;}
+  .toggle button.on.train{background:var(--amber); color:#fff;}
+  .toggle button.on.infer{background:var(--green); color:#fff;}
+  .mode-note{text-align:center; font-size:20px; min-height:26px; margin-bottom:6px;}
+  .train-c{color:var(--amber);} .infer-c{color:var(--green);}
+
+  /* pipeline */
+  .pipe{display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:nowrap;
+        background:#fff; border:2px solid #e6e0cf; border-radius:16px; padding:18px 12px;}
+  .card{flex:0 0 auto; text-align:center;}
+  .imgbox{width:96px; height:96px; border-radius:12px; background:#dbeafe;
+          border:2px solid var(--blue); display:grid; place-items:center; font-size:50px;}
+  .lbl{font-size:17px; color:#777; margin-top:3px;}
+  .arrow{font-size:26px; color:#bbb; flex:0 0 auto;}
+
+  .cnn{width:120px; height:120px; border-radius:14px;
+       background:linear-gradient(135deg,#eef2ff,#e0e7ff); border:2px solid var(--blue);
+       display:grid; place-items:center; position:relative; transition:.15s;}
+  .cnn .layers{display:flex; gap:5px;}
+  .cnn .layers span{display:block; width:9px; border-radius:3px; background:var(--blue); opacity:.55;}
+  .cnn .layers span:nth-child(1){height:70px;} .cnn .layers span:nth-child(2){height:54px;}
+  .cnn .layers span:nth-child(3){height:40px;} .cnn .layers span:nth-child(4){height:26px;}
+  .cnn.flash{box-shadow:0 0 0 6px rgba(37,99,235,.25); transform:scale(1.04);}
+  .cnn .tag{position:absolute; bottom:-23px; left:0; right:0; font-size:16px; color:#777;}
+  .lock{position:absolute; top:-14px; right:-12px; font-size:24px; opacity:0; transition:.3s;}
+  .lock.show{opacity:1;}
+
+  /* predictions */
+  .pred{width:200px;}
+  .bar{display:flex; align-items:center; gap:7px; margin:5px 0; font-size:19px;}
+  .bar .em{width:26px; text-align:center;}
+  .track{flex:1; height:16px; background:#f0ece0; border-radius:8px; overflow:hidden;}
+  .fill{height:100%; width:0; border-radius:8px; background:var(--blue); transition:width .5s;}
+  .pct{width:42px; text-align:right; font-family:'JetBrains Mono'; font-size:13px; color:#555;}
+  .bar.win .fill{background:var(--green);} .bar.win{font-weight:700;}
+
+  /* training feedback row */
+  .feedback{margin-top:14px; display:flex; gap:12px; align-items:stretch; transition:.3s;}
+  .feedback.hidden{opacity:0; height:0; margin:0; overflow:hidden; pointer-events:none;}
+  .fbcard{flex:1; background:#fff; border:2px solid #e6e0cf; border-radius:14px; padding:10px 14px;}
+  .fbcard h3{font-family:'Caveat Brush'; font-size:21px; color:var(--amber);}
+  .verdict{font-size:24px; font-family:'Caveat Brush';}
+  .verdict.ok{color:var(--green);} .verdict.no{color:var(--red);}
+  .loss-num{font-family:'JetBrains Mono'; font-size:20px; color:var(--ink);}
+  .skill-track{height:14px; background:#f0ece0; border-radius:7px; overflow:hidden; margin-top:5px;}
+  .skill-fill{height:100%; width:0; background:var(--amber); transition:width .4s;}
+
+  /* controls */
+  .controls{display:flex; gap:10px; justify-content:center; margin-top:16px; flex-wrap:wrap;}
+  .btn{font-family:'Caveat Brush'; font-size:22px; padding:11px 24px; border:0; border-radius:12px;
+       cursor:pointer; color:#fff; transition:.15s;}
+  .btn.primary{background:var(--blue);} .btn.train{background:var(--amber);}
+  .btn.infer{background:var(--green);} .btn.ghost{background:#fff; color:#777; border:2px solid #ddd;}
+  .btn:active{transform:translateY(1px);}
+  .btn:disabled{opacity:.4; cursor:not-allowed;}
+
+  .stat{text-align:center; font-size:19px; margin-top:10px; color:#555;}
+  .stat b{font-family:'JetBrains Mono'; color:var(--ink);}
+
+  /* idea box */
+  .idea{margin-top:18px; display:flex; gap:14px;}
+  .ibox{flex:1; padding:12px 16px; border-radius:13px; font-size:19px; line-height:1.25;}
+  .ibox.t{background:#fdf3e7; border:2px solid var(--amber);}
+  .ibox.i{background:#e8f6ec; border:2px solid var(--green);}
+  .ibox b{font-family:'Caveat Brush'; font-size:22px;}
+  .ibox.t b{color:var(--amber);} .ibox.i b{color:var(--green);}
+  @media(max-width:680px){ .pipe{flex-wrap:wrap;} .idea{flex-direction:column;} }
+</style>
+</head>
+<body>
+
+  <h1>A CNN: Training vs Inference</h1>
+  <div class="sub">same network, two very different jobs. flip the switch and watch.</div>
+
+  <div class="toggle">
+    <button id="mTrain" class="on train" onclick="setMode('train')">🏋️ Training</button>
+    <button id="mInfer" class="infer" onclick="setMode('infer')">🔮 Inference</button>
+  </div>
+  <div class="mode-note" id="modeNote"></div>
+
+  <!-- pipeline -->
+  <div class="pipe">
+    <div class="card">
+      <div class="imgbox" id="imgBox">🐱</div>
+      <div class="lbl">input image</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card">
+      <div class="cnn" id="cnnBox">
+        <div class="layers"><span></span><span></span><span></span><span></span></div>
+        <div class="lock" id="lock">🔒</div>
+        <div class="tag">the CNN</div>
+      </div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card">
+      <div class="pred" id="pred"></div>
+      <div class="lbl">guess</div>
+    </div>
+  </div>
+
+  <!-- training-only feedback -->
+  <div class="feedback" id="feedback">
+    <div class="fbcard">
+      <h3>True answer</h3>
+      <div style="font-size:34px" id="trueEmoji">🐱</div>
+      <div class="verdict" id="verdict">—</div>
+    </div>
+    <div class="fbcard">
+      <h3>How wrong? (loss)</h3>
+      <div class="loss-num" id="lossNum">—</div>
+      <div class="lbl" style="margin-top:4px">lower = better</div>
+    </div>
+    <div class="fbcard">
+      <h3>↩ Nudge the weights</h3>
+      <div class="lbl">network's “skill” so far</div>
+      <div class="skill-track"><div class="skill-fill" id="skillFill"></div></div>
+    </div>
+  </div>
+
+  <!-- controls -->
+  <div class="controls" id="controls"></div>
+  <div class="stat" id="stat"></div>
+
+  <!-- idea boxes -->
+  <div class="idea">
+    <div class="ibox t"><b>Training =</b> a loop. Guess → check the true label → measure how wrong → <i>adjust the weights</i> → repeat thousands of times. The network slowly gets good.</div>
+    <div class="ibox i"><b>Inference =</b> a straight line. Guess → answer. Weights are <b>frozen 🔒</b>. No labels, no loss, no learning — just fast predictions on brand-new images.</div>
+  </div>
+
+<script>
+  const CLASSES = [
+    {em:'🐱', name:'cat'},
+    {em:'🐶', name:'dog'},
+    {em:'🐦', name:'bird'},
+  ];
+  let skill = 0;          // 0..1  — the "learned weights"
+  let seen = 0;           // training examples seen
+  let mode = 'train';
+  let recent = [];        // recent correct/incorrect for accuracy
+  let current = 0;        // current true class index
+
+  // ---- model: turn skill into a prediction ----
+  function softmax(a){ const m=Math.max(...a); const e=a.map(x=>Math.exp(x-m));
+    const s=e.reduce((p,c)=>p+c,0); return e.map(x=>x/s); }
+  function predict(trueIdx){
+    const logits = CLASSES.map(()=> Math.random()*0.6);   // untrained = noise
+    logits[trueIdx] += skill * 4.5;                        // skill pushes true class up
+    return softmax(logits);
+  }
+
+  // ---- render prediction bars ----
+  function renderPred(probs){
+    const win = probs.indexOf(Math.max(...probs));
+    document.getElementById('pred').innerHTML = CLASSES.map((c,i)=>`
+      <div class="bar ${i===win?'win':''}">
+        <span class="em">${c.em}</span>
+        <div class="track"><div class="fill" style="width:${(probs[i]*100).toFixed(0)}%"></div></div>
+        <span class="pct">${(probs[i]*100).toFixed(0)}%</span>
+      </div>`).join('');
+    return win;
+  }
+  function flashCNN(){ const b=document.getElementById('cnnBox'); b.classList.add('flash');
+    setTimeout(()=>b.classList.remove('flash'),250); }
+
+  // ---- TRAINING step ----
+  function trainStep(){
+    current = Math.floor(Math.random()*CLASSES.length);
+    document.getElementById('imgBox').textContent = CLASSES[current].em;
+    document.getElementById('trueEmoji').textContent = CLASSES[current].em;
+    flashCNN();
+    const probs = predict(current);
+    const win = renderPred(probs);
+    const correct = win === current;
+    const loss = -Math.log(probs[current]);
+
+    // verdict + loss
+    const v = document.getElementById('verdict');
+    v.textContent = correct ? '✓ right!' : '✗ wrong';
+    v.className = 'verdict ' + (correct?'ok':'no');
+    document.getElementById('lossNum').textContent = loss.toFixed(2);
+
+    // LEARN: nudge skill up (this is the "weight update")
+    skill = Math.min(1, skill + 0.07);
+    document.getElementById('skillFill').style.width = (skill*100)+'%';
+
+    seen++;
+    recent.push(correct?1:0); if(recent.length>8) recent.shift();
+    updateStat();
+  }
+
+  // ---- INFERENCE step ----
+  function inferStep(){
+    current = Math.floor(Math.random()*CLASSES.length);
+    document.getElementById('imgBox').textContent = CLASSES[current].em;
+    flashCNN();
+    const probs = predict(current);          // uses frozen skill, no update
+    const win = renderPred(probs);
+    const conf = (Math.max(...probs)*100).toFixed(0);
+    document.getElementById('stat').innerHTML =
+      `Says: <b>${CLASSES[win].em} ${CLASSES[win].name}</b> &nbsp;·&nbsp; confidence <b>${conf}%</b>
+       &nbsp;·&nbsp; weights unchanged 🔒`;
+  }
+
+  function updateStat(){
+    const acc = recent.length ? Math.round(100*recent.reduce((a,b)=>a+b,0)/recent.length) : 0;
+    document.getElementById('stat').innerHTML =
+      `Examples seen: <b>${seen}</b> &nbsp;·&nbsp; recent accuracy: <b>${acc}%</b>
+       &nbsp;·&nbsp; skill: <b>${Math.round(skill*100)}%</b>`;
+  }
+
+  // ---- mode switching ----
+  function setMode(m){
+    mode = m;
+    document.getElementById('mTrain').classList.toggle('on', m==='train');
+    document.getElementById('mInfer').classList.toggle('on', m==='infer');
+    document.getElementById('feedback').classList.toggle('hidden', m!=='train');
+    document.getElementById('lock').classList.toggle('show', m==='infer');
+
+    const note = document.getElementById('modeNote');
+    const ctr = document.getElementById('controls');
+    if(m==='train'){
+      note.innerHTML = `<span class="train-c">Learning mode</span> — it sees the right answer and corrects itself.`;
+      ctr.innerHTML = `
+        <button class="btn train" onclick="trainStep()">Show next example ↻</button>
+        <button class="btn ghost" onclick="autoTrain()" id="autoBtn">Train fast ⏩</button>
+        <button class="btn ghost" onclick="resetBrain()">Reset brain 🧠</button>`;
+      updateStat();
+    } else {
+      note.innerHTML = skill < 0.4
+        ? `<span class="infer-c">Working mode</span> — but you barely trained it. Watch it flail, then go train more.`
+        : `<span class="infer-c">Working mode</span> — using everything it learned. Fast & frozen.`;
+      ctr.innerHTML = `<button class="btn infer" onclick="inferStep()">Classify a new image 🔮</button>`;
+      document.getElementById('stat').textContent = 'Press the button to feed it a fresh, unlabelled image.';
+    }
+  }
+
+  let autoTimer = null;
+  function autoTrain(){
+    const btn = document.getElementById('autoBtn');
+    if(autoTimer){ clearInterval(autoTimer); autoTimer=null; btn.textContent='Train fast ⏩'; return; }
+    btn.textContent='Stop ⏸';
+    autoTimer = setInterval(()=>{
+      trainStep();
+      if(skill>=1){ clearInterval(autoTimer); autoTimer=null; btn.textContent='Train fast ⏩'; }
+    }, 450);
+  }
+  function resetBrain(){
+    skill=0; seen=0; recent=[]; if(autoTimer){clearInterval(autoTimer); autoTimer=null;}
+    document.getElementById('skillFill').style.width='0%';
+    document.getElementById('verdict').textContent='—';
+    document.getElementById('verdict').className='verdict';
+    document.getElementById('lossNum').textContent='—';
+    renderPred([0,0,0]); updateStat();
+    const b=document.getElementById('autoBtn'); if(b) b.textContent='Train fast ⏩';
+  }
+
+  // init
+  renderPred([0.34,0.33,0.33]);
+  setMode('train');
+</script>
+</body>
+</html>
